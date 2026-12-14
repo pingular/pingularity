@@ -792,7 +792,7 @@ func (p *program) run(ctx context.Context) {
 	// Alert delivery (webhook) + dead-man's-switch heartbeat.
 	notifier := notify.New(set.WebhookURL, p.log)
 	notifier.FormatFn = set.WebhookFormat // the Alerts tab's payload-shape override
-	spawnLoop("heartbeat", func() { p.runHeartbeat(ctx, set) })
+	spawnLoop("heartbeat", func() { p.runHeartbeat(ctx, set, notify.NewHeartbeatClient) })
 
 	// Periodic health digest (off/daily/weekly) to the same webhook. Deliberately
 	// NOT gated on set.Monitoring: the digest now states the span it observed, so a
@@ -2187,9 +2187,9 @@ const heartbeatInterval = time.Minute
 
 // runHeartbeat pings the dead-man's-switch URL on a fixed cadence. A no-op while
 // no URL is set or monitoring is off - a paused monitor goes silent on purpose,
-// so its watchdog should too.
-func (p *program) runHeartbeat(ctx context.Context, set *settings.Controller) {
-	client := notify.NewHeartbeatClient()
+// so its watchdog should too. newClient builds the client for one ping; outside
+// the tests it is notify.NewHeartbeatClient.
+func (p *program) runHeartbeat(ctx context.Context, set *settings.Controller, newClient func() *http.Client) {
 	t := time.NewTicker(heartbeatInterval)
 	defer t.Stop()
 	for {
@@ -2197,12 +2197,28 @@ func (p *program) runHeartbeat(ctx context.Context, set *settings.Controller) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if set.Monitoring() {
-				// Dropped on purpose: the watchdog on the other end already treats a
-				// missed ping as the alert, so there is nothing for this loop to do
-				// about a failure. Heartbeat has logged it.
-				_ = notify.Heartbeat(ctx, client, set.HeartbeatURL(), p.log)
+			if !set.Monitoring() {
+				continue
 			}
+			url := set.HeartbeatURL()
+			if url == "" {
+				continue
+			}
+			// A new client, and with it a new connection pool, for every ping, so
+			// nothing an earlier ping left behind can carry this one (issue #31).
+			// Keep-alives being off is not enough for that: an HTTP/2 connection
+			// whose handshake finished after its ping had timed out has carried no
+			// request yet, and the transport could hand it the next one.
+			client := newClient()
+			// Dropped on purpose: the watchdog on the other end already treats a
+			// missed ping as the alert, so there is nothing for this loop to do
+			// about a failure. Heartbeat has logged it.
+			_ = notify.Heartbeat(ctx, client, url, p.log)
+			// Let go early of what this ping left behind, where that is possible:
+			// this closes idle connections and cancels a dial nobody is waiting
+			// for any more. Whatever it cannot reach stays with this client, which
+			// nothing uses again.
+			client.CloseIdleConnections()
 		}
 	}
 }

@@ -371,7 +371,9 @@ for a watchdog like Healthchecks.io or Uptime Kuma. That covers the case a
 webhook cannot: Pingularity itself, or the whole machine, stopping. It
 follows the power button only - it keeps ticking through a closed schedule
 window - so a green watchdog means "the process is alive", not "the link is
-being measured".
+being measured". Each ping opens its own connection, so a connection that dies
+silently costs at most the one ping that was on it: a **1-minute period** with
+**3-5 minutes of grace** in Healthchecks.io is enough to absorb that.
 
 ## Settings
 

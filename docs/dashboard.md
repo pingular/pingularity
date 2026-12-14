@@ -523,7 +523,10 @@ status colours, chart series - each picker previews live and resets to the theme
 > keeps pinging through a closed schedule window, with `-latency=false`, and
 > through a fresh install's first-run hold. A green watchdog therefore means "the
 > process is alive", not "the link is being measured" - pair it with
-> `pingularity_probing_active` if you need the latter.
+> `pingularity_probing_active` if you need the latter. Each ping opens its own
+> connection, so a connection that dies silently costs at most the one ping that
+> was on it: a **1-minute period** with **3-5 minutes of grace** in
+> Healthchecks.io is enough to absorb that.
 
 Notification recipes (set the **webhook URL** to):
 

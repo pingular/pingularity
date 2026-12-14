@@ -81,11 +81,24 @@ func NewClient() *http.Client {
 // (e.g. Healthchecks.io) legitimately bounces (http->https, a 302), and
 // rejecting that would mis-flag a healthy ping as down. CheckRedirect re-runs
 // ssrfBlocked on each hop so the literal-IP guard covers redirect pivots too.
+//
+// One client per ping: build a new one each time instead of keeping one. A
+// connection that finishes its handshake after the ping that asked for it has
+// timed out can still enter that client's HTTP/2 pool, unused, and a client
+// nobody uses again is the one place it cannot carry a later ping (issue #31).
 func NewHeartbeatClient() *http.Client {
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	dialer.Control = dialGuard
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.DialContext = dialer.DialContext
+	// One connection per ping (issue #31). If an HTTP/2 connection silently stops
+	// delivering replies - its path died with no FIN, RST or GOAWAY - a request
+	// timeout resets only its own stream and leaves the connection in the pool.
+	// When the last stream ends Go restarts the 90 s idle timer, so a ping every
+	// minute can keep choosing that dead connection and keep the timer from ever
+	// running out. Keep-alive saves nothing worth having at one request a minute,
+	// so close each connection when its ping is done.
+	tr.DisableKeepAlives = true
 	// No env proxy: a proxied request would be dialed to the proxy's address, so
 	// dialGuard would vet the proxy instead of the heartbeat's real destination -
 	// letting a crafted host slip a link-local/metadata target past the guard (see
@@ -533,7 +546,9 @@ func Heartbeat(ctx context.Context, client *http.Client, url string, log *slog.L
 		stats.Inc("notify.heartbeat.ok")
 		log.Debug("heartbeat ok")
 	}
-	// Drain (bounded) so the connection can be pooled for keep-alive reuse.
+	// Drain (bounded) so a small reply is read to its end and the exchange ends
+	// cleanly. Not for reuse: the heartbeat client closes each connection when
+	// its ping is done.
 	io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	_ = resp.Body.Close()
 	return failed
