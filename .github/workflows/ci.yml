@@ -214,7 +214,7 @@ jobs:
 
       - name: install playwright chromium
         run: |
-          npm install --no-save playwright@1.55.0
+          npm install --no-save playwright@1.66.0
           npx playwright install --with-deps chromium
 
       - name: boot the daemon and drive the browser
