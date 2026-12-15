@@ -38,13 +38,15 @@ type Notifier struct {
 	// Optional: nil means auto.
 	FormatFn func() string
 	log      *slog.Logger
-	client   *http.Client
-	outageMu sync.Mutex // serializes Outage delivery so a flap's down/up can't arrive out of order
+	// newClient builds the client for one delivery attempt; outside the tests it
+	// is NewClient.
+	newClient func() *http.Client
+	outageMu  sync.Mutex // serializes Outage delivery so a flap's down/up can't arrive out of order
 }
 
 // New builds a Notifier.
 func New(urlFn func() string, log *slog.Logger) *Notifier {
-	return &Notifier{URLFn: urlFn, log: log, client: NewClient()}
+	return &Notifier{URLFn: urlFn, log: log, newClient: NewClient}
 }
 
 // NewClient builds the HTTP client for outbound notifications. Two SSRF
@@ -55,11 +57,27 @@ func New(urlFn func() string, log *slog.Logger) *Notifier {
 //   - dialGuard on every dial checks the resolved remote IP, catching
 //     link-local/metadata targets reached via DNS name, odd IP encodings, or
 //     DNS rebinding - cases the literal-only ssrfBlocked check misses.
+//
+// One client per delivery attempt: build a new one each time instead of keeping
+// one. A connection that becomes ready only after the attempt that asked for it
+// has timed out can still enter that client's HTTP/2 pool, unused, and a client
+// nobody uses again is the one place it cannot carry a later attempt.
 func NewClient() *http.Client {
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	dialer.Control = dialGuard
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.DialContext = dialer.DialContext
+	// No connection is kept once it has carried a request, because of the same
+	// failure as the heartbeat's (issue #31): if an HTTP/2 connection's path dies
+	// with no FIN, RST or GOAWAY, a request timeout resets only its own stream
+	// and leaves the connection in the pool, so both retries of an alert could go
+	// down the same dead connection, and the alert was then lost while a new
+	// connection would have delivered it. A new client for every attempt (see
+	// Send) is what keeps a later attempt off that connection; this setting
+	// closes it as soon as its request is over, even when that cleanup ends after
+	// Send has returned and its CloseIdleConnections came too early. Alerts are
+	// rare, so keep-alive saves nothing worth having.
+	tr.DisableKeepAlives = true
 	// Drop the inherited ProxyFromEnvironment: an HTTP(S)_PROXY in the daemon's
 	// environment would route the POST through a CONNECT/absolute-URI to the proxy,
 	// so the connection dialGuard actually inspects is the proxy's address - not the
@@ -217,7 +235,9 @@ func (n *Notifier) Configured() bool { return n.url() != "" }
 // rate-limit, or the brief post-reconnect resolver hiccup when DNS/routing lags
 // the link coming back) would otherwise drop the alert for good. We retry a few
 // times; the call already runs on its own goroutine, so blocking here can't
-// stall the monitor, and ctx cancellation (shutdown) aborts the wait.
+// stall the monitor, and ctx cancellation (shutdown) aborts the wait. A retry
+// after a timeout can deliver the same alert twice when the first attempt did
+// arrive and only its reply was lost.
 var outageRetries = []time.Duration{2 * time.Second, 5 * time.Second}
 
 // errPermanent marks a delivery failure that will recur identically on retry: an
@@ -358,8 +378,19 @@ func (n *Notifier) Send(ctx context.Context, message string, fields map[string]a
 	} else {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	// A new client, and with it a new connection pool, for every attempt, so
+	// nothing an earlier attempt left behind can carry this one. Keep-alives
+	// being off is not enough for that: an HTTP/2 connection that became ready
+	// only after its attempt had timed out has carried no request yet, and the
+	// transport could hand it this one.
+	client := n.newClient()
+	// Let go early of what this attempt left behind, where that is possible:
+	// this closes idle connections and asks a dial nobody is waiting for any more
+	// to stop. Whatever it cannot reach stays with this client, which nothing
+	// uses again.
+	defer client.CloseIdleConnections()
 	start := time.Now()
-	resp, err := n.client.Do(req)
+	resp, err := client.Do(req)
 	stats.AddF("notify."+class+".lat_ms_sum", util.DurMS(time.Since(start)))
 	stats.Inc("notify." + class + ".lat_n")
 	if err != nil {
@@ -368,7 +399,8 @@ func (n *Notifier) Send(ctx context.Context, message string, fields map[string]a
 		n.log.Error("notify send", "dest", class, "err", err)
 		return err
 	}
-	// Drain (bounded) so the connection can be pooled for keep-alive reuse.
+	// Drain (bounded) so a small reply is read to its end and the exchange ends
+	// cleanly. Not for reuse: keep-alives are off.
 	io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
