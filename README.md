@@ -105,7 +105,7 @@ docker restart pingularity
 Pure Go, no C compiler needed:
 
 ```bash
-go build -o pingularity .   # requires Go 1.27.0+ (go.mod); pure Go, no cgo
+go build -o pingularity .   # requires Go 1.27.5+ (go.mod); pure Go, no cgo
 ./pingularity               # dashboard on http://localhost:9000
 ```
 

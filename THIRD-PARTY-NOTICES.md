@@ -15,7 +15,7 @@ reproduced here.
 ## Go standard library and runtime
 
 Pingularity is built with the Go toolchain and links the Go standard library
-and runtime into its binary. Built with go1.27.0; the language floor is set by
+and runtime into its binary. Built with go1.27.5; the language floor is set by
 `go.mod`.
 
 Copyright 2009 The Go Authors.
