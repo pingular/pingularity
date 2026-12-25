@@ -3702,9 +3702,9 @@ test('a warning’s ⚠, ring and bold words clear their floors, under any accen
     assert.ok(body.indexOf('tuneTintMarks()', i) > i, `${fn} does not re-tune the warning marks after changing their inputs`);
   }
   // But not from applyPaletteVars. Boot runs that before setTheme, while <html> still
-  // carries the resting Retro theme, and a computed-style read there resolved the page in
-  // Retro first: in every other theme the rounded corners of panels and chart frames then
-  // painted a shade (1-2 of 255) off a page that never did. What it does do is pass a
+  // carries the resting theme, and a computed-style read there resolved the page in that
+  // one first (Retro then): in every other theme the rounded corners of panels and chart frames
+  // then painted a shade (1-2 of 255) off a page that never did. What it does do is pass a
   // picked Text colour on to a warning's words - the user's choice for every word.
   const pal = extract('function applyPaletteVars');
   assert.doesNotMatch(pal, /tuneTintMarks\(|getComputedStyle\(/, 'applyPaletteVars reads computed style before boot has set the theme');
@@ -6832,14 +6832,16 @@ test('the checked Quick Setup segment has a focus ring you can actually see', ()
     'the checked segment\'s ring must use the token chosen to contrast with the accent fill');
 });
 
-// The <html> element carries data-theme="retro" in the markup, so a theme block
+// The <html> element carries the resting theme in the markup, so a theme block
 // wins from the very first style resolution - and nearly every one of them points
 // --logo-ping (and on Cyber and Slate --logo-ul too) at --theme-accent, which no
 // rule in this stylesheet declares: setTheme writes it, and the script is the last
 // thing in the body. Until it runs there is nothing to substitute, `fill` is
 // invalid at computed-value time and the half paints BLACK - measured on a
 // throttled first paint. The radar icon beside it has carried fallbacks for
-// exactly this reason all along; the wordmark had none.
+// exactly this reason all along; the wordmark had none. Retro was the resting theme
+// then. With Dark resting the first frame no longer needs the wordmark's fallbacks;
+// they guard the day the resting theme changes again.
 test('the wordmark falls back to its own SVG colours before setTheme runs', () => {
   const css = html.match(/<style>([\s\S]*?)<\/style>/)[1];
   assert.doesNotMatch(css, /--theme-accent2?\s*:/,
@@ -10379,11 +10381,11 @@ test('the Quick Setup theme swatches report which one is chosen', () => {
 
   // And the click keeps it in step, the same way it keeps the ring in step.
   const src = extract("document.querySelectorAll('#qsTheme .qs-sw').forEach(b=>b.addEventListener('click'");
-  const mk = sw => ({ dataset: { sw }, classes: new Set(sw === 'retro' ? ['on'] : []), attrs: { 'aria-pressed': String(sw === 'retro') },
+  const mk = sw => ({ dataset: { sw }, classes: new Set(sw === 'dark' ? ['on'] : []), attrs: { 'aria-pressed': String(sw === 'dark') },
     classList: { add(c) { this.owner.classes.add(c); }, remove(c) { this.owner.classes.delete(c); },
       toggle(c, on) { if (on) this.owner.classes.add(c); else this.owner.classes.delete(c); } },
     setAttribute(n, v) { this.attrs[n] = v; }, addEventListener(_t, fn) { this.fn = fn; } });
-  const swatchEls = ['retro', 'dark', 'cyber'].map(mk);
+  const swatchEls = ['dark', 'retro', 'cyber'].map(mk);
   for (const el of swatchEls) el.classList.owner = el;
   const themed = [];
   new Function('document', 'applyTheme', src + '));')(
@@ -10393,19 +10395,36 @@ test('the Quick Setup theme swatches report which one is chosen', () => {
     'clicking a swatch moved the ring but not the announced selection');
   assert.deepEqual(swatchEls.map(e => e.classes.has('on')), [false, true, false],
     'the ring and the announced selection disagree');
-  assert.deepEqual(themed, ['dark'], 'the click stopped previewing the theme');
+  assert.deepEqual(themed, ['retro'], 'the click stopped previewing the theme');
 
   // And opening the dialog moves both onto the theme already applied. The one
   // pressed swatch in the markup is just the default: over any other saved theme
   // it would name the wrong one, which is worse than saying nothing.
   const open = extract("document.querySelectorAll('#qsTheme .qs-sw').forEach(b=>{ const on=");
-  const onOpen = ['retro', 'dark', 'cyber'].map(mk);
+  const onOpen = ['dark', 'retro', 'cyber'].map(mk);
   for (const el of onOpen) el.classList.owner = el;
-  new Function('document', 'cur', open + ');')({ querySelectorAll: () => onOpen }, 'dark');
+  new Function('document', 'cur', open + ');')({ querySelectorAll: () => onOpen }, 'retro');
   assert.deepEqual(onOpen.map(e => e.attrs['aria-pressed']), ['false', 'true', 'false'],
     'the dialog opened over a saved theme and announced a different swatch as chosen');
   assert.deepEqual(onOpen.map(e => e.classes.has('on')), [false, true, false],
     'the ring and the announced selection disagree when the dialog opens');
+});
+
+// The default theme is a plain word in every place that needs it, so changing it
+// means changing them all. Miss one and the page flashes another theme on load, or
+// Discard, Quick Setup or "Reset to defaults" lands on a theme nobody picked.
+test('every place that names the default theme names Dark', () => {
+  const places = [
+    ['the resting theme in the <html> tag', html, /<html lang="en" data-theme="(\w+)">/g, 1],
+    ['the fallbacks when no theme was saved', script, /lsGet\('theme'\)\|\|'(\w+)'/g, 4],
+    ['setTheme, given a theme it does not know', extract('function setTheme'), /\.includes\(t\)\) t='(\w+)';/g, 1],
+    ['the swatch Quick Setup rings when the page names no theme', script, /dataset\.theme\|\|'(\w+)'/g, 1],
+    ['"Reset to defaults"', script, /applyTheme\('(\w+)'\)/g, 1],
+    ['the ringed swatch in the markup', html, /<button class="qs-sw on" data-sw="(\w+)"/g, 1],
+    ['the pressed swatch in the markup', html, /<button class="qs-sw[^"]*" data-sw="(\w+)"[^>]*aria-pressed="true"/g, 1],
+  ];
+  for (const [what, src, re, count] of places)
+    assert.deepEqual([...src.matchAll(re)].map(m => m[1]), Array(count).fill('dark'), what);
 });
 
 // --- the backup file picker is reachable without a mouse ---------------------

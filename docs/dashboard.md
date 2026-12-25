@@ -481,7 +481,7 @@ and persist across restarts.
   [Docker](install.md#docker)). **Local-only
   cannot block a same-host reverse proxy** (cloudflared, nginx): it delivers
   internet visitors as loopback connections, so pair any proxy with login.
-- **Appearance** → nine themes - Retro (the default), Light, Dark, Amoled,
+- **Appearance** → nine themes - Dark (the default), Light, Amoled, Retro,
   Cyber, Slate (flat greyscale), Solarized, Parchment, and Ember - plus a
   Full-width layout toggle and a Corners toggle (Flat squares the panels and
   controls, Round keeps them rounded), content brightness and

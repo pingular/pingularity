@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="retro"><!-- resting theme = the Retro default, so first paint matches what the script keeps (a saved pick re-stamps this before content shows) -->
+<html lang="en" data-theme="dark"><!-- resting theme = the Dark default, so first paint matches what the script keeps (a saved pick re-stamps this before content shows) -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -13,7 +13,7 @@
      vanishes, the year reads as blank space with a few floating marks instead of
      a calendar, and the outage ramp looks absent rather than empty. Five themes
      shipped that way. Nudge lightness, not hue, so each theme keeps its cast. */
-  /* Base :root palette (Dark values; the active theme - Retro by default - overrides). --grid/--hm0/--header-bg are read by the canvas charts
+  /* Base :root palette (this IS the Dark theme, the default; every other theme overrides it). --grid/--hm0/--header-bg are read by the canvas charts
      and heatmap (see readThemeColors) so those re-theme too. */
   :root{
     /* How wide the page may grow. html.wide (the Full-width toggle) lifts the cap so the
@@ -2777,8 +2777,8 @@ Applies live and persists.">i</span></span>
     <div>
       <div class="qs-rl">Theme</div>
       <div class="qs-them" id="qsTheme">
-        <button class="qs-sw on" data-sw="retro" title="Retro" aria-label="Retro theme" aria-pressed="true"></button>
-        <button class="qs-sw" data-sw="dark" title="Dark" aria-label="Dark theme" aria-pressed="false"></button>
+        <button class="qs-sw on" data-sw="dark" title="Dark" aria-label="Dark theme" aria-pressed="true"></button>
+        <button class="qs-sw" data-sw="retro" title="Retro" aria-label="Retro theme" aria-pressed="false"></button>
         <button class="qs-sw" data-sw="light" title="Light" aria-label="Light theme" aria-pressed="false"></button>
         <button class="qs-sw" data-sw="amoled" title="AMOLED" aria-label="AMOLED theme" aria-pressed="false"></button>
         <button class="qs-sw" data-sw="cyber" title="Cyber" aria-label="Cyber theme" aria-pressed="false"></button>
@@ -3591,8 +3591,8 @@ function applyPaletteVars(){ const st=document.documentElement.style;
   if(palettePrefs.fg) st.setProperty('--warning-fg', palettePrefs.fg); else st.removeProperty('--warning-fg');
 }
 // tuneTintMarks() reads computed style, so it runs here and not in applyPaletteVars: boot
-// calls that before setTheme, while <html> still carries the resting Retro theme, and a
-// style read there resolved the page in Retro first - which left the rounded corners of
+// calls that before setTheme, while <html> still carries the resting theme, and a style
+// read there resolved the page in that one first (Retro then) - which left the rounded corners of
 // panels and chart frames painted a shade differently (1-2 of 255) in every other theme.
 // At boot setTheme tunes, once the theme is in.
 function applyPalette(){ applyPaletteVars(); tuneTintMarks(); readThemeColors(); redrawCharts();
@@ -3727,7 +3727,7 @@ function redrawCharts(){
 let themeAcc='#5b9dff', themeAcc2='#a371f7'; // the theme's OWN accents (ignoring the UI-accent override)
 function setTheme(t){               // set theme without touching the charts (safe at boot)
   if(t==='cyberpunk'){ t='cyber'; lsSet('theme','cyber'); } // the theme key was renamed; migrate an old saved value
-  if(!['light','dark','amoled','retro','cyber','slate','solarized','parchment','ember'].includes(t)) t='retro';
+  if(!['light','dark','amoled','retro','cyber','slate','solarized','parchment','ember'].includes(t)) t='dark';
   document.documentElement.dataset.theme=t;
   document.querySelectorAll('.theme-opt').forEach(b=>{ const on=b.dataset.themeVal===t; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
   // Capture the theme's own accents by peeking past any inline --accent override,
@@ -3782,7 +3782,7 @@ function updateFavicon(){
 document.querySelectorAll('.theme-opt').forEach(b=> b.addEventListener('click', ()=>applyTheme(b.dataset.themeVal)));
 applyPaletteVars(); // saved palette overrides go on before setTheme so readThemeColors sees them
 if(vizPrefs.accent){ document.documentElement.style.setProperty('--accent', vizPrefs.accent); document.documentElement.style.setProperty('--on-accent', onAccent(vizPrefs.accent)); } // apply before setTheme so readThemeColors sees it
-setTheme(lsGet('theme')||'retro'); let themeAtOpen = lsGet('theme')||'retro'; let brightAtOpen = parseInt(lsGet('brightness'))||100; let fadeAtOpen = parseInt(lsGet('fade'))||100; let vizAtOpen = JSON.stringify(vizPrefs); let paletteAtOpen = JSON.stringify(palettePrefs); let savedBody='';  // Retro is the out-of-the-box theme; a saved pick always wins. Restore saved theme/brightness/fade/viz on load
+setTheme(lsGet('theme')||'dark'); let themeAtOpen = lsGet('theme')||'dark'; let brightAtOpen = parseInt(lsGet('brightness'))||100; let fadeAtOpen = parseInt(lsGet('fade'))||100; let vizAtOpen = JSON.stringify(vizPrefs); let paletteAtOpen = JSON.stringify(palettePrefs); let savedBody='';  // Dark is the out-of-the-box theme; a saved pick always wins. Restore saved theme/brightness/fade/viz on load
 // Full-width layout: lift the centred-column cap (--page-w) so the bar, content, and the
 // settings drawer fill the window. Display-only and persisted in localStorage like the
 // theme; the canvases size themselves off their container, so a redraw is what actually
@@ -4247,7 +4247,7 @@ function openDrawer(){
     // Mark open up front so the deferred loadServers() in activateTab(lastTab) below
     // sees serverTabActive()==true and actually fetches the Ookla list on first open.
     _drawer.classList.add('open'); _drawer.inert=false;
-    themeAtOpen = lsGet('theme')||'retro';
+    themeAtOpen = lsGet('theme')||'dark';
     wideAtOpen = lsGet('wide')==='1';
     roundAtOpen = lsGet('corners')==='round';
     brightAtOpen = parseInt(lsGet('brightness'))||100;
@@ -4681,7 +4681,7 @@ function qsMark(){ // fire-and-forget: on failure the server just offers again n
 }
 function qsDecline(){
   if($('qsGo').disabled) return; // a save is applying; Esc must not race it with a decline
-  const t=lsGet('theme')||'retro';
+  const t=lsGet('theme')||'dark';
   if(document.documentElement.dataset.theme!==t) applyTheme(t); // un-preview
   qsMark(); qsClose();
 }
@@ -4761,7 +4761,7 @@ function showQuickSetup(){
   // fields) preselected, so accepting the default can't lock the operator out of
   // the port they just opened. This also sets the note and password visibility.
   segChoose.qsAcc(qsBootLocalOnly ? 0 : 1, false);
-  const cur=document.documentElement.dataset.theme||'retro';
+  const cur=document.documentElement.dataset.theme||'dark';
   // aria-pressed alongside the ring: the ring is the only thing that said which
   // theme is chosen, so a screen reader heard nine identical swatches. The
   // drawer's own theme buttons have always reported it this way.
@@ -10997,7 +10997,7 @@ $('resetSettings').addEventListener('click', () => {
   // defaults" while leaving the theme, brightness, fade, width and corners
   // exactly as they were is not describing what it does. These are live
   // previews until Save, like every other appearance change.
-  applyTheme('retro'); $('setBrightness').value=100; applyBrightness(100);
+  applyTheme('dark'); $('setBrightness').value=100; applyBrightness(100);
   $('setFade').value=100; applyFade(100);
   $('setWide').checked=false; applyWide(false, true);
   applyCorners(false); // sets the checkbox itself
